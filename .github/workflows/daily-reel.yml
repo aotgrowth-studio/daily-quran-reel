@@ -1,0 +1,21 @@
+name: daily-quran-reel
+on:
+  schedule: [{cron: "0 6 * * *"}]
+  workflow_dispatch:
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core libraqm0 && pip install pillow
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - name: Run n8n workflow headless
+        env:
+          NODES_EXCLUDE: "[]"
+        run: |
+          npx --yes n8n import:workflow --input=n8n/daily-quran-reel.json
+          npx n8n execute --id=$(npx n8n list:workflow | head -1 | cut -d'|' -f1)
+      - uses: actions/upload-artifact@v4
+        with: {name: reel, path: "reel_*.mp4"}
+      # YouTube upload step intentionally absent until Nia approves access
