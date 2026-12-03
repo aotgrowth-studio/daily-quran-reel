@@ -1,6 +1,6 @@
 name: daily-quran-reel
 on:
-  schedule: [{cron: "0 6 * * *"}]
+  schedule: [{cron: "5 3 * * *"}, {cron: "5 10 * * *"}, {cron: "5 17 * * *"}]
   workflow_dispatch:
     inputs:
       count:
