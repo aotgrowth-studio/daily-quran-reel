@@ -9,6 +9,9 @@ on:
       start_day:
         description: "First day number (empty = today's)"
         default: ""
+      upload_private:
+        description: "Test: upload the made reels to YouTube as PRIVATE (true/false)"
+        default: "false"
 jobs:
   reel:
     runs-on: ubuntu-latest
@@ -36,3 +39,18 @@ jobs:
           path: |
             reel_day*.mp4
             meta_day*.json
+      - name: Upload to YouTube
+        # Scheduled runs follow upload_mode.txt (off | private | unlisted | public). Manual runs upload
+        # only when upload_private=true, and then always as private. Chunks over 90 s are YouTube-only.
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          TEST_PRIVATE: ${{ github.event.inputs.upload_private }}
+        run: |
+          MODE=off
+          if [ "$EVENT" = "schedule" ]; then MODE=$(tr -d '[:space:]' < upload_mode.txt); fi
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TEST_PRIVATE" = "true" ]; then MODE=private; fi
+          echo "upload mode: $MODE"
+          if [ "$MODE" != "off" ]; then python3 upload.py "$MODE"; fi
