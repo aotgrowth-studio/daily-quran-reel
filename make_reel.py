@@ -75,7 +75,7 @@ for i,a in enumerate(ar["ayahs"]):
     d.text((W/2,1780),f'Verse {a["numberInSurah"]} · Reciter: Mishary Alafasy · Text & audio: AlQuran.cloud',font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",28),fill=(80,108,134),anchor="mm")
     im.save(f"f{i}.png")
     subprocess.run(["curl","-sL","-o",f"a{i}.mp3",f'https://cdn.islamic.network/quran/audio/128/{RECITER}/{a["number"]}.mp3'],check=True)
-    subprocess.run(["ffmpeg","-y","-loglevel","error","-i",f"a{i}.mp3","-af","apad=pad_dur=0.8","-ar","44100","-ac","2",f"p{i}.wav"],check=True)
+    subprocess.run(["ffmpeg","-y","-loglevel","error","-i",f"a{i}.mp3","-af","apad=pad_dur=0.8","-ar","48000","-ac","2",f"p{i}.wav"],check=True)
     dur=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",f"p{i}.wav"]))
     clips.append((i,dur))
 T=sum(d for _,d in clips)
