@@ -18,12 +18,31 @@ def wrap(d,t,f,maxw,**k):
         if d.textlength(c,font=f,**k)<=maxw: cur=c
         else: lines.append(cur);cur=w
     lines.append(cur);return lines
-bg=Image.new("RGB",(W,H))
-px=bg.load()
+import random
+from PIL import ImageFilter, ImageChops
+random.seed(7)
+CW=W*2
+def layer(sz,seed):
+    random.seed(seed)
+    n=Image.effect_noise((sz[0],sz[1]),90)
+    return n
+cl=Image.new("L",(CW,H),0)
+acc=None
+for k,(cell,wt) in enumerate([(480,0.55),(240,0.3),(120,0.15)]):
+    n=Image.effect_noise((CW//cell+2,H//cell+2),64).resize((CW,H),Image.BICUBIC)
+    n=n.point(lambda v,w=wt:int(v*w))
+    acc=n if acc is None else ImageChops.add(acc,n)
+acc=acc.filter(ImageFilter.GaussianBlur(25))
+acc=acc.point(lambda v:max(0,min(255,int((v-118)*5.5))))
+# make it tile horizontally for a seamless pan
+sky=Image.new("RGB",(CW,H))
+sp=sky.load()
+top=(120,180,235);bot=(214,236,252)
 for y in range(H):
-    for x in range(0,W):
-        t=y/H; v=abs(x-W/2)/(W/2)
-        px[x,y]=(int(8+14*t-6*v),int(24+40*(1-t)-10*v),int(40+30*(1-t)-12*v))
+    t=y/H;c=tuple(int(top[q]+(bot[q]-top[q])*t) for q in range(3))
+    for x in range(0,CW,1): sp[x,y]=c
+sky=Image.composite(Image.new("RGB",(CW,H),(255,255,255)),sky,acc.filter(ImageFilter.GaussianBlur(6)))
+sky.save("sky.png")
 clips=[]
 for i,a in enumerate(ar["ayahs"]):
     txt=a["text"]
@@ -31,16 +50,16 @@ for i,a in enumerate(ar["ayahs"]):
     tr=en["ayahs"][i]["text"].strip()
     if tr.endswith('"') and tr.count('"')%2==1: tr=tr[:-1].rstrip()
     im=Image.new('RGBA',(W,H),(0,0,0,0));d=ImageDraw.Draw(im)
-    d.text((W/2,130),f'Surah {ar["englishName"]}',font=FT,fill=(200,170,110),anchor="mm")
-    d.text((W/2,230),ar['name'],font=ImageFont.truetype('/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf',64),fill=(200,170,110),anchor='mm',direction='rtl',language='ar')
+    d.text((W/2,130),f'Surah {ar["englishName"]}',font=FT,fill=(138,98,24),anchor="mm")
+    d.text((W/2,230),ar['name'],font=ImageFont.truetype('/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf',64),fill=(138,98,24),anchor='mm',direction='rtl',language='ar')
     y=700
     for l in wrap(d,txt,FA,900,direction="rtl",language="ar"):
-        d.text((W/2,y),l,font=FA,fill=(255,255,255),anchor="mm",direction="rtl",language="ar");y+=130
+        d.text((W/2,y),l,font=FA,fill=(16,44,84),anchor="mm",direction="rtl",language="ar");y+=130
     y+=60
-    d.line((340,y,740,y),fill=(200,170,110),width=3);y+=70
+    d.line((340,y,740,y),fill=(138,98,24),width=3);y+=70
     for l in wrap(d,tr,FE,900):
-        d.text((W/2,y),l,font=FE,fill=(220,225,235),anchor="mm");y+=62
-    d.text((W/2,1780),f'Verse {a["numberInSurah"]} · Reciter: Mishary Alafasy · Text & audio: AlQuran.cloud',font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",28),fill=(140,150,165),anchor="mm")
+        d.text((W/2,y),l,font=FE,fill=(34,64,100),anchor="mm");y+=62
+    d.text((W/2,1780),f'Verse {a["numberInSurah"]} · Reciter: Mishary Alafasy · Text & audio: AlQuran.cloud',font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",28),fill=(80,108,134),anchor="mm")
     im.save(f"f{i}.png")
     subprocess.run(["curl","-sL","-o",f"a{i}.mp3",f'https://cdn.islamic.network/quran/audio/128/{RECITER}/{a["number"]}.mp3'],check=True)
     subprocess.run(["ffmpeg","-y","-loglevel","error","-i",f"a{i}.mp3","-af","apad=pad_dur=0.8","-ar","44100","-ac","2",f"p{i}.wav"],check=True)
@@ -49,13 +68,13 @@ for i,a in enumerate(ar["ayahs"]):
 T=sum(d for _,d in clips)
 open("list.txt","w").write("".join(f"file 'p{i}.wav'\n" for i,_ in clips))
 subprocess.run(["ffmpeg","-y","-loglevel","error","-f","concat","-i","list.txt","-c","copy","all.wav"],check=True)
-cmd=["ffmpeg","-y","-loglevel","error","-f","lavfi","-i",f"gradients=s=1080x1920:d={T+1}:r=30:speed=0.012:c0=0x06222e:c1=0x0b1530:c2=0x123b3a:c3=0x1b1a3a:nb_colors=4:type=radial","-i","all.wav"]
+cmd=["ffmpeg","-y","-loglevel","error","-loop","1","-framerate","30","-i","sky.png","-i","all.wav"]
 for i,_ in clips: cmd+=["-i",f"f{i}.png"]
-fc="[0:v]gblur=sigma=40,vignette=PI/5[b0];";t=0;prev="b0"
+fc=f"[0:v]crop=1080:1920:x='(iw-1080)*t/{T:.3f}':y=0,fps=30[b0];";t=0;prev="b0"
 for k,(i,d) in enumerate(clips):
     fc+=f"[{prev}][{k+2}:v]overlay=0:0:enable='between(t,{t:.3f},{t+d:.3f})'[b{k+1}];";prev=f"b{k+1}";t+=d
 fc+=f"[{prev}]format=yuv420p[v]"
-cmd+=["-filter_complex",fc,"-map","[v]","-map","1:a","-t",f"{T:.3f}","-c:v","libx264","-preset","veryfast","-c:a","aac",f"reel_{S}.mp4"]
+cmd+=["-filter_complex",fc,"-map","[v]","-map","1:a","-t",f"{T:.3f}","-shortest","-c:v","libx264","-preset","veryfast","-c:a","aac",f"reel_{S}.mp4"]
 subprocess.run(cmd,check=True)
 meta={"title":f'Surah {ar["englishName"]} ({ar["englishNameTranslation"]}) | Quran Recitation',"tags":["quran","recitation","shorts",ar["englishName"]]}
 json.dump(meta,open(f"meta_{S}.json","w"),indent=1)
