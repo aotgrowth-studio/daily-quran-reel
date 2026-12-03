@@ -1,10 +1,16 @@
 import json,subprocess,urllib.request,os,sys
 from PIL import Image,ImageDraw,ImageFont
-S=int(sys.argv[1]) if len(sys.argv)>1 else 112
+DAY=int(sys.argv[1]) if len(sys.argv)>1 else 0
+CH=5   # verses per day
 RECITER="ar.alafasy"
 def get(u): return json.load(urllib.request.urlopen(u,timeout=30))
+refs=get("https://api.alquran.cloud/v1/meta")["data"]["surahs"]["references"]
+chunks=[(r["number"],lo,min(lo+CH,r["numberOfAyahs"])) for r in refs for lo in range(0,r["numberOfAyahs"],CH)]
+S,lo,hi=chunks[DAY%len(chunks)]
 ar=get(f"https://api.alquran.cloud/v1/surah/{S}/quran-uthmani")["data"]
 en=get(f"https://api.alquran.cloud/v1/surah/{S}/en.sahih")["data"]
+ar["ayahs"]=ar["ayahs"][lo:hi]; en["ayahs"]=en["ayahs"][lo:hi]
+PAL=[((120,180,235),(214,236,252)),((150,190,240),(255,236,220)),((135,200,230),(226,246,244)),((170,190,245),(250,230,245)),((110,170,225),(235,245,255)),((140,185,235),(255,244,214))]
 BIS="بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ "
 W,H=1080,1920
 FA=ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",84)
@@ -20,7 +26,7 @@ def wrap(d,t,f,maxw,**k):
     lines.append(cur);return lines
 import random
 from PIL import ImageFilter, ImageChops
-random.seed(7)
+random.seed(DAY)
 CW=W*2
 def layer(sz,seed):
     random.seed(seed)
@@ -37,7 +43,7 @@ acc=acc.point(lambda v:max(0,min(255,int((v-118)*5.5))))
 # make it tile horizontally for a seamless pan
 sky=Image.new("RGB",(CW,H))
 sp=sky.load()
-top=(120,180,235);bot=(214,236,252)
+top,bot=PAL[DAY%len(PAL)]
 for y in range(H):
     t=y/H;c=tuple(int(top[q]+(bot[q]-top[q])*t) for q in range(3))
     for x in range(0,CW,1): sp[x,y]=c
@@ -46,7 +52,7 @@ sky.save("sky.png")
 clips=[]
 for i,a in enumerate(ar["ayahs"]):
     txt=a["text"]
-    if i==0 and S not in (1,9): txt=" ".join(txt.split(" ")[4:])
+    if a["numberInSurah"]==1 and S not in (1,9): txt=" ".join(txt.split(" ")[4:])
     tr=en["ayahs"][i]["text"].strip()
     if tr.endswith('"') and tr.count('"')%2==1: tr=tr[:-1].rstrip()
     im=Image.new('RGBA',(W,H),(0,0,0,0));d=ImageDraw.Draw(im)
@@ -74,7 +80,7 @@ fc=f"[0:v]crop=1080:1920:x='(iw-1080)*t/{T:.3f}':y=0,fps=30[b0];";t=0;prev="b0"
 for k,(i,d) in enumerate(clips):
     fc+=f"[{prev}][{k+2}:v]overlay=0:0:enable='between(t,{t:.3f},{t+d:.3f})'[b{k+1}];";prev=f"b{k+1}";t+=d
 fc+=f"[{prev}]format=yuv420p[v]"
-cmd+=["-filter_complex",fc,"-map","[v]","-map","1:a","-t",f"{T:.3f}","-shortest","-c:v","libx264","-preset","veryfast","-c:a","aac",f"reel_{S}.mp4"]
+cmd+=["-filter_complex",fc,"-map","[v]","-map","1:a","-t",f"{T:.3f}","-shortest","-c:v","libx264","-preset","veryfast","-c:a","aac",f"reel_day{DAY}.mp4"]
 subprocess.run(cmd,check=True)
-meta={"title":f'Surah {ar["englishName"]} ({ar["englishNameTranslation"]}) | Quran Recitation',"tags":["quran","recitation","shorts",ar["englishName"]]}
-json.dump(meta,open(f"meta_{S}.json","w"),indent=1)
+meta={"title":f'Surah {ar["englishName"]} {ar["ayahs"][0]["numberInSurah"]}-{ar["ayahs"][-1]["numberInSurah"]} | Quran Recitation',"tags":["quran","recitation","shorts",ar["englishName"]]}
+json.dump(meta,open(f"meta_day{DAY}.json","w"),indent=1)
