@@ -29,7 +29,7 @@ tok = token()
 files = sorted(glob.glob("reel_day*.mp4"))
 print("reels to upload:", files, "privacy:", privacy)
 for f in files:
-    day = re.search(r"reel_day(\d+)", f).group(1)
+    day = re.search(r"reel_day(-?\d+)", f).group(1)
     meta = json.load(open(f"meta_day{day}.json"))
     dur = duration(f)
     desc = (meta["title"] + "\n\nRecitation by Mishary Alafasy with English translation (Saheeh International).\n"
