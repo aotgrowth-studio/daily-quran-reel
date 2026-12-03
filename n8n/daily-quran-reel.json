@@ -1,0 +1,5 @@
+{"name":"Daily Quran reel","nodes":[
+{"parameters":{},"name":"Manual/CLI start","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0]},
+{"parameters":{"command":"python3 next_surah.py"},"name":"Pick next surah","type":"n8n-nodes-base.executeCommand","typeVersion":1,"position":[250,0]},
+{"parameters":{"command":"python3 make_reel.py {{ $json.stdout.trim() }}"},"name":"Fetch text+audio, render reel","type":"n8n-nodes-base.executeCommand","typeVersion":1,"position":[500,0]}
+],"connections":{"Manual/CLI start":{"main":[[{"node":"Pick next surah","type":"main","index":0}]]},"Pick next surah":{"main":[[{"node":"Fetch text+audio, render reel","type":"main","index":0}]]}},"settings":{}}
