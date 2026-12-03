@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 20}
       - name: Run n8n workflow headless (one run per reel)
+        env:
+          NODES_EXCLUDE: "[]"
         run: |
           npx --yes n8n import:workflow --input=n8n/daily-quran-reel.json
           ID=$(npx n8n list:workflow | head -1 | cut -d'|' -f1)
