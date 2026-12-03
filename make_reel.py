@@ -4,9 +4,9 @@ DAY=int(sys.argv[1]) if len(sys.argv)>1 else 0
 CH=5   # verses per day
 RECITER="ar.alafasy"
 def get(u): return json.load(urllib.request.urlopen(u,timeout=30))
-refs=get("https://api.alquran.cloud/v1/meta")["data"]["surahs"]["references"]
-chunks=[(r["number"],lo,min(lo+CH,r["numberOfAyahs"])) for r in refs for lo in range(0,r["numberOfAyahs"],CH)]
-S,lo,hi=chunks[DAY%len(chunks)]
+PLAN=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"plan.json")))
+S,v1,v2,_d=PLAN[DAY%len(PLAN)]
+lo,hi=v1-1,v2
 ar=get(f"https://api.alquran.cloud/v1/surah/{S}/quran-uthmani")["data"]
 en=get(f"https://api.alquran.cloud/v1/surah/{S}/en.sahih")["data"]
 ar["ayahs"]=ar["ayahs"][lo:hi]; en["ayahs"]=en["ayahs"][lo:hi]
@@ -52,19 +52,26 @@ sky.save("sky.png")
 clips=[]
 for i,a in enumerate(ar["ayahs"]):
     txt=a["text"]
-    if a["numberInSurah"]==1 and S not in (1,9): txt=" ".join(txt.split(" ")[4:])
     tr=en["ayahs"][i]["text"].strip()
     if tr.endswith('"') and tr.count('"')%2==1: tr=tr[:-1].rstrip()
     im=Image.new('RGBA',(W,H),(0,0,0,0));d=ImageDraw.Draw(im)
     d.text((W/2,130),f'Surah {ar["englishName"]}',font=FT,fill=(138,98,24),anchor="mm")
     d.text((W/2,230),ar['name'],font=ImageFont.truetype('/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf',64),fill=(138,98,24),anchor='mm',direction='rtl',language='ar')
-    y=700
-    for l in wrap(d,txt,FA,900,direction="rtl",language="ar"):
-        d.text((W/2,y),l,font=FA,fill=(16,44,84),anchor="mm",direction="rtl",language="ar");y+=130
-    y+=60
-    d.line((340,y,740,y),fill=(138,98,24),width=3);y+=70
-    for l in wrap(d,tr,FE,900):
-        d.text((W/2,y),l,font=FE,fill=(34,64,100),anchor="mm");y+=62
+    tr_font=FE;ar_font=FA;ls=130;ts=62
+    for sc in (1,0.85,0.7,0.58,0.48,0.4):
+        ar_font=ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",int(84*sc))
+        tr_font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",int(42*sc))
+        ls=int(130*sc);ts=int(62*sc)
+        al=wrap(d,txt,ar_font,900,direction="rtl",language="ar");tl=wrap(d,tr,tr_font,900)
+        if len(al)*ls+len(tl)*ts+130<=1300: break
+    tot=len(al)*ls+130+len(tl)*ts
+    y=max(330,int(1050-tot/2))+ls//2
+    for l in al:
+        d.text((W/2,y),l,font=ar_font,fill=(16,44,84),anchor="mm",direction="rtl",language="ar");y+=ls
+    y+=40
+    d.line((340,y,740,y),fill=(138,98,24),width=3);y+=60
+    for l in tl:
+        d.text((W/2,y),l,font=tr_font,fill=(34,64,100),anchor="mm");y+=ts
     d.text((W/2,1780),f'Verse {a["numberInSurah"]} · Reciter: Mishary Alafasy · Text & audio: AlQuran.cloud',font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",28),fill=(80,108,134),anchor="mm")
     im.save(f"f{i}.png")
     subprocess.run(["curl","-sL","-o",f"a{i}.mp3",f'https://cdn.islamic.network/quran/audio/128/{RECITER}/{a["number"]}.mp3'],check=True)
