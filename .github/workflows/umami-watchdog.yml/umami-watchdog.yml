@@ -1,0 +1,40 @@
+name: umami-watchdog
+
+# Shouts if the Umami post stops working. Independent of the Quran watchdog:
+# its own workflow file, own issue title, own schedule.
+
+on:
+  schedule: [{cron: "50 6 * * *"}]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the last scheduled umami-daily run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/${{ github.repository }}/actions/workflows/umami-daily.yml/runs?per_page=30" --jq '[.workflow_runs[] | select(.event=="schedule")][0] | "\(.created_at) \(.conclusion)"')
+          echo "latest scheduled run: $latest"
+          if [ -z "$latest" ]; then
+            echo "no scheduled umami runs yet, nothing to judge"
+            exit 0
+          fi
+          created=$(echo "$latest" | cut -d' ' -f1)
+          conclusion=$(echo "$latest" | cut -d' ' -f2)
+          age_h=$(( ( $(date -u +%s) - $(date -u -d "$created" +%s) ) / 3600 ))
+          echo "age: ${age_h}h conclusion: ${conclusion}"
+          bad=0
+          if [ "$conclusion" != "success" ]; then bad=1; fi
+          if [ "$age_h" -gt 30 ]; then bad=1; fi
+          if [ "$bad" = "1" ]; then
+            body="The Umami daily post is not healthy. Latest scheduled run: ${created} (${conclusion}), ${age_h}h ago. Actions: https://github.com/${{ github.repository }}/actions/workflows/umami-daily.yml Common causes: expired UMAMI_ refresh token, quota, empty queue, or the schedule being disabled."
+            gh issue create --repo "${{ github.repository }}" --title "Umami bot needs attention: last scheduled run ${conclusion}, ${age_h}h old" --body "$body"
+            exit 1
+          fi
+          echo "umami schedule healthy"
