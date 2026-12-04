@@ -1,0 +1,45 @@
+name: umami-daily
+
+# One public Umami Daily short a day at 01:00 Cairo (22:00 UTC the day before).
+# Separate from daily-reel.yml: own concurrency group, own secrets, own queue folder,
+# so a failure here cannot block the Quran channel and vice versa.
+
+on:
+  schedule: [{cron: "0 23 * * *"}]
+  workflow_dispatch:
+    inputs:
+      privacy:
+        description: "privacyStatus for this run"
+        required: false
+        default: "private"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: umami-daily
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Upload the next queued Umami short
+        env:
+          UMAMI_CLIENT_ID: ${{ secrets.UMAMI_CLIENT_ID }}
+          UMAMI_CLIENT_SECRET: ${{ secrets.UMAMI_CLIENT_SECRET }}
+          UMAMI_REFRESH_TOKEN: ${{ secrets.UMAMI_REFRESH_TOKEN }}
+          PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
+        run: python umami/upload_daily.py
+      - name: Commit the queue and the posted record back
+        if: always()
+        run: |
+          git config user.name "umami-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add umami/queue.json umami/posted.json
+          git diff --cached --quiet || git commit -m "umami: post next queued short"
+          git push || echo "nothing to push"
