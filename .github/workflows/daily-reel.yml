@@ -29,7 +29,15 @@ jobs:
           ID=$(npx n8n list:workflow | head -1 | cut -d'|' -f1)
           COUNT="${{ github.event.inputs.count || '1' }}"
           START="${{ github.event.inputs.start_day }}"
-          if [ -z "$START" ]; then START=$(python3 next_surah.py); fi
+          # Slot comes from the schedule entry, not the clock, so a delayed run still
+          # posts the slot it was scheduled for instead of repeating the next one.
+          SLOT=""
+          case "${{ github.event.schedule }}" in
+            "5 3 * * *") SLOT=0 ;;
+            "5 10 * * *") SLOT=1 ;;
+            "5 17 * * *") SLOT=2 ;;
+          esac
+          if [ -z "$START" ]; then START=$(REEL_SLOT="$SLOT" python3 next_surah.py); fi
           for i in $(seq 0 $((COUNT-1))); do
             REEL_DAY=$((START+i)) npx n8n execute --id=$ID
           done
