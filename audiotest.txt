@@ -1,13 +1,1 @@
-# batch 3
-ar.abdullahbasfar
-ar.abdurrahmaansudais
-ar.saoodshuraym
-ar.muhammadayyoub
-ar.ahmedajamy
-ar.hanirifai
-ar.abdulbariaththubaity
-ar.abdullahawadaljuhani
-ar.adilkalbani
-ar.ahmadalhawashy
-ar.azizalili
-ar.aymanswed
+# disabled - temporary audio test files, safe to delete
