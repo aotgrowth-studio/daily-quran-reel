@@ -1,32 +1,8 @@
 name: audiotest
 on:
-  push:
-    paths: [audiotest.txt]
+  workflow_dispatch:
 jobs:
   t:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core libraqm0 && pip install pillow
-      - name: Build and upload private test reels
-        env:
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-        run: |
-          set +e
-          for R in $(grep -v '^#' audiotest.txt); do
-            echo "=== $R ==="
-            B=""
-            for cand in 128 64 32; do
-              code=$(curl -s -o /dev/null -w '%{http_code}' "https://cdn.islamic.network/quran/audio/$cand/$R/1.mp3")
-              if [ "$code" = "200" ]; then B=$cand; break; fi
-            done
-            if [ -z "$B" ]; then echo "no audio for $R"; continue; fi
-            echo "bitrate $B"
-            rm -f reel_day*.mp4 meta_day*.json
-            RECITER="$R" BITRATE="$B" DISPLAY="$R" python3 make_reel.py 30
-            if [ ! -f reel_day30.mp4 ]; then echo "build failed: $R"; continue; fi
-            RECITER="$R" RECITER_NAME="$R" TITLE_SUFFIX=" [audiotest $R]" python3 upload.py private
-          done
+      - run: echo "disabled"
