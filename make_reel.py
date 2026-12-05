@@ -3,6 +3,8 @@ from PIL import Image,ImageDraw,ImageFont
 DAY=int(sys.argv[1]) if len(sys.argv)>1 else 0
 CH=5   # verses per day
 RECITER=os.environ.get("RECITER","ar.alafasy")
+BITRATE=os.environ.get("BITRATE","128")
+DISPLAY=os.environ.get("DISPLAY","Mishary Alafasy")
 def get(u): return json.load(urllib.request.urlopen(u,timeout=30))
 PLAN=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"plan.json")))
 S,v1,v2,_d=PLAN[DAY%len(PLAN)]
@@ -56,9 +58,9 @@ for i,a in enumerate(ar["ayahs"]):
     d.line((340,y,740,y),fill=GOLD,width=3);y+=60
     for l in tl:
         d.text((W/2,y),l,font=tr_font,fill=TRC,anchor="mm");y+=ts
-    d.text((W/2,1780),f'Verse {a["numberInSurah"]} · Reciter: Mishary Alafasy · Text & audio: AlQuran.cloud',font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",28),fill=FOOT,anchor="mm")
+    d.text((W/2,1780),f'Verse {a["numberInSurah"]} · Reciter: {DISPLAY} · Text & audio: AlQuran.cloud',font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",28),fill=FOOT,anchor="mm")
     im.save(f"f{i}.png")
-    subprocess.run(["curl","-sL","-o",f"a{i}.mp3",f'https://cdn.islamic.network/quran/audio/128/{RECITER}/{a["number"]}.mp3'],check=True)
+    subprocess.run(["curl","-sL","-o",f"a{i}.mp3",f'https://cdn.islamic.network/quran/audio/{BITRATE}/{RECITER}/{a["number"]}.mp3'],check=True)
     subprocess.run(["ffmpeg","-y","-loglevel","error","-i",f"a{i}.mp3","-af","apad=pad_dur=0.8","-ar","48000","-ac","2",f"p{i}.wav"],check=True)
     dur=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",f"p{i}.wav"]))
     clips.append((i,dur))
@@ -75,3 +77,4 @@ cmd+=["-filter_complex",fc,"-map","[v]","-map","1:a","-t",f"{T:.3f}","-shortest"
 subprocess.run(cmd,check=True)
 meta={"title":f'Surah {ar["englishName"]} {ar["ayahs"][0]["numberInSurah"]}-{ar["ayahs"][-1]["numberInSurah"]} | Quran Recitation',"tags":["quran","recitation","shorts",ar["englishName"]]}
 json.dump(meta,open(f"meta_day{DAY}.json","w"),indent=1)
+
