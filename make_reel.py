@@ -2,7 +2,7 @@ import json,subprocess,urllib.request,os,sys
 from PIL import Image,ImageDraw,ImageFont
 DAY=int(sys.argv[1]) if len(sys.argv)>1 else 0
 CH=5   # verses per day
-RECITER="ar.alafasy"
+RECITER=os.environ.get("RECITER","ar.alafasy")
 def get(u): return json.load(urllib.request.urlopen(u,timeout=30))
 PLAN=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"plan.json")))
 S,v1,v2,_d=PLAN[DAY%len(PLAN)]
