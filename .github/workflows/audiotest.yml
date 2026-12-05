@@ -1,0 +1,25 @@
+name: audiotest
+on:
+  push:
+    paths: [audiotest.txt]
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core libraqm0 && pip install pillow
+      - name: Build and upload private test reels
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          set -e
+          for R in ar.husary ar.minshawi ar.hudhaify ar.shaatree; do
+            echo "=== $R ==="
+            rm -f reel_day*.mp4 meta_day*.json
+            RECITER="$R" python3 make_reel.py 30
+            ls -l reel_day*.mp4 meta_day*.json || true
+            RECITER="$R" RECITER_NAME="$R" TITLE_SUFFIX=" [audiotest $R]" python3 upload.py private
+          done
