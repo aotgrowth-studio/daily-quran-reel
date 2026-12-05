@@ -15,11 +15,11 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: |
-          set -e
-          for R in ar.husary ar.minshawi ar.hudhaify ar.shaatree; do
+          set +e
+          for R in $(grep -v '^#' audiotest.txt); do
             echo "=== $R ==="
             rm -f reel_day*.mp4 meta_day*.json
             RECITER="$R" python3 make_reel.py 30
-            ls -l reel_day*.mp4 meta_day*.json || true
+            if [ ! -f reel_day30.mp4 ]; then echo "build failed: $R"; continue; fi
             RECITER="$R" RECITER_NAME="$R" TITLE_SUFFIX=" [audiotest $R]" python3 upload.py private
           done
