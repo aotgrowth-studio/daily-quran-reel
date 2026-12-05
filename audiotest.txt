@@ -1,1 +1,13 @@
-trigger 1
+# batch 2
+ar.abdullahbasfar
+ar.abdurrahmaansudais
+ar.saoodshuraym
+ar.muhammadayyoub
+ar.ahmedajamy
+ar.hanirifai
+ar.abdulbariaththubaity
+ar.abdullahawadaljuhani
+ar.adilkalbani
+ar.ahmadalhawashy
+ar.azizalili
+ar.aymanswed
