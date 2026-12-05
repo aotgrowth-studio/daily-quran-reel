@@ -32,9 +32,10 @@ for f in files:
     day = re.search(r"reel_day(-?\d+)", f).group(1)
     meta = json.load(open(f"meta_day{day}.json"))
     dur = duration(f)
-    desc = (meta["title"] + "\n\nRecitation by Mishary Alafasy with English translation (Saheeh International).\n"
+    desc = (meta["title"] + "\n\nRecitation by " + os.environ.get("RECITER_NAME", "Mishary Alafasy") + " with English translation (Saheeh International).\n"
             "Text and audio: AlQuran.cloud\n\n#Quran #Recitation #Shorts")
-    body = {"snippet": {"title": meta["title"][:100], "description": desc, "tags": meta["tags"], "categoryId": "22"},
+    suffix = os.environ.get("TITLE_SUFFIX", "")
+    body = {"snippet": {"title": (meta["title"] + suffix)[:100], "description": desc, "tags": meta["tags"], "categoryId": "22"},
             "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False}}
     data = open(f, "rb").read()
     init = post("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
@@ -44,3 +45,4 @@ for f in files:
     req = urllib.request.Request(loc, data=data, headers={"Content-Type": "video/mp4"}, method="PUT")
     res = json.load(urllib.request.urlopen(req, timeout=600))
     print(f"uploaded day {day} ({dur:.0f}s) -> https://www.youtube.com/watch?v={res['id']} status={res['status']['privacyStatus']}")
+
