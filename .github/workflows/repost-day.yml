@@ -1,0 +1,27 @@
+name: repost-day
+on:
+  push:
+    paths: ['retry.txt']
+jobs:
+  repost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core libraqm0 && pip install pillow
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - name: Build the reel for the day in retry.txt
+        env:
+          NODES_EXCLUDE: "[]"
+        run: |
+          npx --yes n8n import:workflow --input=n8n/daily-quran-reel.json
+          ID=$(npx n8n list:workflow | head -1 | cut -d'|' -f1)
+          DAY=$(tr -d '[:space:]' < retry.txt)
+          REEL_DAY="$DAY" npx n8n execute --id=$ID
+      - name: Upload to YouTube as public
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python3 upload.py public
