@@ -9,7 +9,7 @@ else:
     # so a run GitHub delays by hours still posts the slot it was scheduled for instead of
     # repeating the next one. GitHub puts the event payload on disk for every run, and for
     # a scheduled run it carries the cron expression that triggered it.
-    CRONS = {"5 3 * * *": 0, "5 10 * * *": 1, "5 17 * * *": 2}
+    CRONS = {"10 8 * * *": 0, "5 10 * * *": 1, "5 17 * * *": 2}
     slot = None
     path = os.environ.get("GITHUB_EVENT_PATH")
     if path and os.path.exists(path):
@@ -26,5 +26,5 @@ else:
             slot = int(env_slot)
     if slot is None:
         now = datetime.datetime.utcnow()
-        slot = 0 if now.hour < 8 else (1 if now.hour < 15 else 2)
+        slot = 0 if now.hour < 9 else (1 if now.hour < 15 else 2)
     print((datetime.datetime.utcnow().date() - datetime.date(2026, 12, 4)).days * 3 + slot)
