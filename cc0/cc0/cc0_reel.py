@@ -32,6 +32,46 @@ CC0 = {
         cuts=[(0.0, 12.07), (12.80, 16.53), (17.04, 20.90),
               (21.54, 28.10), (29.37, 36.18), (37.19, 43.81)],
     ),
+    106: dict(
+        name="Quraysh",
+        audio="https://upload.wikimedia.org/wikipedia/commons/b/ba/Chapter_106%2C_Quraysh_%28Murattal%29_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        page="https://commons.wikimedia.org/wiki/File:Chapter_106,_Quraysh_(Murattal)_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        licence="CC0",
+        checked="2026-12-06",
+        sha256="d19956267c917110703c107e38eea112d3c9d678e3452d38a86c2b91094b0ee8",
+        note="every gap between cuts is a real silence of 0.4s or more; verse lengths match Alafasy timings",
+        cuts=[(0.75, 10.78), (12.39, 19.58), (21.64, 26.48), (27.9, 38.17)],
+    ),
+    108: dict(
+        name="Al-Kawthar",
+        audio="https://upload.wikimedia.org/wikipedia/commons/9/91/Chapter_108%2C_Al-Kawthar_%28Murattal%29_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        page="https://commons.wikimedia.org/wiki/File:Chapter_108,_Al-Kawthar_(Murattal)_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        licence="CC0",
+        checked="2026-12-06",
+        sha256="b973e5a7e4c582c95436187d99ea5bf315ef5c820a6d3114b81ab145519a86bb",
+        note="every gap between cuts is a real silence of 0.4s or more; verse lengths match Alafasy timings",
+        cuts=[(0.34, 7.45), (8.37, 15.62), (16.03, 26.64)],
+    ),
+    112: dict(
+        name="Al-Ikhlas",
+        audio="https://upload.wikimedia.org/wikipedia/commons/2/20/Chapter_112%2C_Al-Ikhlas_%28Murattal%29_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        page="https://commons.wikimedia.org/wiki/File:Chapter_112,_Al-Ikhlas_(Murattal)_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        licence="CC0",
+        checked="2026-12-06",
+        sha256="9ad15357702fd585cfc9a4cb082c65a7d3930ff34ed1c720f14447a0fc60d361",
+        note="every gap between cuts is a real silence of 0.4s or more; verse lengths match Alafasy timings",
+        cuts=[(1.0, 11.13), (11.99, 14.75), (15.6, 19.2), (19.96, 25.44)],
+    ),
+    113: dict(
+        name="Al-Falaq",
+        audio="https://upload.wikimedia.org/wikipedia/commons/b/b4/Chapter_113%2C_Al-Falaq_%28Murattal%29_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        page="https://commons.wikimedia.org/wiki/File:Chapter_113,_Al-Falaq_(Murattal)_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        licence="CC0",
+        checked="2026-12-06",
+        sha256="2e01e8048cca4ff3a7419331e119241d15565e1e5a531fab85bd53d7283afcc9",
+        note="every gap between cuts is a real silence of 0.4s or more; verse lengths match Alafasy timings",
+        cuts=[(0.39, 12.14), (12.94, 17.05), (17.8, 23.8), (24.48, 31.07), (31.98, 37.91)],
+    ),
 }
 
 
@@ -116,7 +156,7 @@ def render(ch, day):
     if len(ayahs) != len(spec["cuts"]):
         sys.exit("chapter %d: %d verses but %d cuts" % (ch, len(ayahs), len(spec["cuts"])))
 
-    audio = os.path.join(HERE, "cc0_audio.mp3")
+    audio = os.path.join(HERE, "cc0_audio_%d.mp3" % ch)
     if not (os.path.exists(audio) and os.path.getsize(audio) > 50000):
         req = urllib.request.Request(spec["audio"], headers={"User-Agent": "quran-reel/1.0 (CC0 audio fetch)"})
         open(audio, "wb").write(urllib.request.urlopen(req, timeout=120).read())
@@ -183,6 +223,22 @@ def render(ch, day):
              os.path.join(HERE, "p%d.wav" % i)]).strip())
         clips.append((i, dur))
 
+    # Quran reels keep a 45.6s floor and a 58s cap. Repeat the whole surah when that fits,
+    # then hold the last caption (silence, never a cut) for whatever is still missing.
+    one = sum(d for _, d in clips)
+    reps = 2 if 2 * one >= 45.6 and 2 * one <= 58.0 and one < 45.6 else 1
+    clips = clips * reps
+    total = sum(d for _, d in clips)
+    if total < 45.6:
+        extra = 45.6 - total
+        hold = len(spec["cuts"])
+        import shutil
+        shutil.copy(os.path.join(HERE, "f%d.png" % (hold - 1)), os.path.join(HERE, "f%d.png" % hold))
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+                        "-t", "%.3f" % extra, os.path.join(HERE, "p%d.wav" % hold)], check=True)
+        clips.append((hold, extra))
+    if sum(d for _, d in clips) > 58.5:
+        sys.exit("reel longer than the 58s cap")
     total = sum(d for _, d in clips)
     print("total %.2fs over %d verses" % (total, len(clips)))
     with open(os.path.join(HERE, "list.txt"), "w") as fh:
