@@ -1,0 +1,227 @@
+"""Render a Quran reel from CC0 recitation audio (Aaqib Azeez, Wikimedia Commons).
+
+Only surahs listed in CC0 are renderable. A surah goes into that table only after
+its verse boundaries have been checked against the verse text, so nothing is ever
+cut mid-verse. Licence details and the per-file record: cc0/LICENSE-RECORD.md.
+Only CC0 files are used; CC BY-SA files are excluded.
+
+Usage: python3 cc0_reel.py CHAPTER [DAY]
+"""
+import json, os, subprocess, sys, urllib.request
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+import skies
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RECITER = "Aaqib Azeez"
+PAD = 0.8
+W, H = 1080, 1920
+ARF = "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"
+DJF = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+
+# verse boundaries in the source mp3, seconds, from silencedetect on the pause runs.
+# Verse 1 starts at the basmala, which the reciter performs before the verse.
+CC0 = {
+    114: dict(
+        name="Al-Nas",
+        audio="https://upload.wikimedia.org/wikipedia/commons/a/a4/Chapter_114%2C_Al-Nas_%28Murattal%29_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        page="https://commons.wikimedia.org/wiki/File:Chapter_114,_Al-Nas_(Murattal)_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        licence="CC0",
+        checked="2026-12-06",
+        sha256="176441a835915036e7b517f723d49d2954a86cfd8bfd12d6172c77edcc85405e",
+        note="verses 2-6 duration correlation 0.992 against Mishary Alafasy verse timings",
+        cuts=[(0.0, 12.07), (12.80, 16.53), (17.04, 20.90),
+              (21.54, 28.10), (29.37, 36.18), (37.19, 43.81)],
+    ),
+}
+
+
+def get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "quran-reel/1.0"})
+    return json.load(urllib.request.urlopen(req, timeout=60))
+
+
+def wrap(d, text, font, maxw, **kw):
+    lines, cur = [], ""
+    for word in text.split(" "):
+        cand = (cur + " " + word).strip()
+        if d.textlength(cand, font=font, **kw) <= maxw:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = word
+    lines.append(cur)
+    return lines
+
+
+def dunes_clean(w, h, seed):
+    """skies.dunes without the hanging lanterns, which drift over the surah name."""
+    import random, math
+    random.seed(seed)
+    img = skies.grad(w, h, [(0, (20, 52, 88)), (0.5, (48, 88, 120)),
+                            (0.8, (112, 100, 128)), (1, (158, 108, 112))])
+    skies.clouds(img, 8, 300, 1000, (255, 230, 200, 30), seed)
+    d = ImageDraw.Draw(img)
+    for _ in range(140):
+        x, y, r = random.randint(0, w), random.randint(0, 340), random.choice([1, 2, 2, 3])
+        d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 248, 225))
+    for _ in range(16):
+        skies.sparkle(d, random.randint(0, w), random.randint(40, 300),
+                      random.randint(9, 15), (255, 248, 215))
+    cols = [(150, 104, 112), (122, 84, 100), (88, 62, 84)]
+    bases = [1720, 1790, 1860]
+    for k in range(3):
+        ph = random.random() * 6
+        pts = [(0, h)]
+        for x in range(0, w + 20, 20):
+            pts.append((x, int(bases[k] + 60 * math.sin(x / (380 - k * 50) + ph)
+                               + 25 * math.sin(x / 140 + ph))))
+        pts.append((w, h))
+        d.polygon(pts, fill=cols[k])
+    for px in (320, 1000, 1700):
+        py = 1880
+        d.line((px, py, px + 14, py - 130), fill=(60, 44, 60), width=9)
+        for ang in (-150, -110, -70, -30):
+            ex = px + 14 + 90 * math.cos(math.radians(ang))
+            ey = py - 130 + 60 * math.sin(math.radians(ang))
+            d.line((px + 14, py - 130, ex, ey), fill=(52, 74, 84), width=10)
+    return img
+
+
+SKIES = [("day", skies.day, "light"), ("night", skies.night, "dark"),
+         ("sunrise", skies.hills, "light"), ("dunes", dunes_clean, "dark")]
+
+
+def title_scrim(im, tone):
+    """Soft band behind the title so the panning sky can never wash out the name."""
+    band = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(band)
+    col = (0, 0, 0) if tone == "dark" else (255, 255, 255)
+    peak = 120 if tone == "dark" else 155
+    for i in range(300):
+        a = int(peak * (1 - i / 300.0) ** 1.5)
+        bd.line((0, 60 + i, W, 60 + i), fill=col + (a,))
+    im.alpha_composite(band.filter(ImageFilter.GaussianBlur(6)))
+
+
+def render(ch, day):
+    if ch not in CC0:
+        sys.exit("chapter %d has no verified verse boundaries; refusing to render" % ch)
+    spec = CC0[ch]
+    style = day % len(SKIES)
+    sname, skyfn, tone = SKIES[style]
+
+    ar = get("https://api.alquran.cloud/v1/surah/%d/quran-uthmani" % ch)["data"]
+    en = get("https://api.alquran.cloud/v1/surah/%d/en.sahih" % ch)["data"]
+    ayahs = ar["ayahs"]
+    if len(ayahs) != len(spec["cuts"]):
+        sys.exit("chapter %d: %d verses but %d cuts" % (ch, len(ayahs), len(spec["cuts"])))
+
+    audio = os.path.join(HERE, "cc0_audio.mp3")
+    if not (os.path.exists(audio) and os.path.getsize(audio) > 50000):
+        req = urllib.request.Request(spec["audio"], headers={"User-Agent": "quran-reel/1.0 (CC0 audio fetch)"})
+        open(audio, "wb").write(urllib.request.urlopen(req, timeout=120).read())
+    import hashlib
+    if hashlib.sha256(open(audio, "rb").read()).hexdigest() != spec["sha256"]:
+        os.remove(audio); sys.exit("audio sha256 mismatch: not the licence-checked file")
+
+    sky = skyfn(W * 2, H, day).convert("RGBA")
+    title_scrim(sky, tone)
+    sky.save(os.path.join(HERE, "sky.png"))
+
+    if tone == "dark":
+        GOLD, ARC, TRC, FOOT = (255, 214, 140), (255, 250, 238), (222, 230, 255), (190, 196, 230)
+    else:
+        GOLD, ARC, TRC, FOOT = (138, 98, 24), (16, 44, 84), (34, 64, 100), (80, 108, 134)
+
+    clips = []
+    for i, a in enumerate(ayahs):
+        tr = en["ayahs"][i]["text"].strip()
+        if tr.endswith('"') and tr.count('"') % 2 == 1:
+            tr = tr[:-1].rstrip()
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.text((W / 2, 140), "Surah %s" % ar["englishName"],
+               font=ImageFont.truetype(DJF, 40), fill=GOLD, anchor="mm")
+        d.text((W / 2, 232), ar["name"], font=ImageFont.truetype(ARF, 64), fill=GOLD,
+               anchor="mm", direction="rtl", language="ar")
+        ar_font = ImageFont.truetype(ARF, 84)
+        tr_font = ImageFont.truetype(DJF, 42)
+        ls, ts = 130, 62
+        for sc in (1, 0.85, 0.7, 0.58, 0.48, 0.4):
+            ar_font = ImageFont.truetype(ARF, int(84 * sc))
+            tr_font = ImageFont.truetype(DJF, int(42 * sc))
+            ls, ts = int(130 * sc), int(62 * sc)
+            al = wrap(d, a["text"], ar_font, 900, direction="rtl", language="ar")
+            tl = wrap(d, tr, tr_font, 900)
+            if len(al) * ls + len(tl) * ts + 130 <= 1300:
+                break
+        tot = len(al) * ls + 130 + len(tl) * ts
+        y = max(340, int(1050 - tot / 2)) + ls // 2
+        for line in al:
+            d.text((W / 2, y), line, font=ar_font, fill=ARC, anchor="mm",
+                   direction="rtl", language="ar")
+            y += ls
+        y += 40
+        d.line((340, y, 740, y), fill=GOLD, width=3)
+        y += 60
+        for line in tl:
+            d.text((W / 2, y), line, font=tr_font, fill=TRC, anchor="mm")
+            y += ts
+        foot = ImageFont.truetype(DJF, 26)
+        d.text((W / 2, 1750), "Verse %d  ·  Reciter: %s (CC0)" % (a["numberInSurah"], RECITER),
+               font=foot, fill=FOOT, anchor="mm")
+        d.text((W / 2, 1790), "Audio: Wikimedia Commons  ·  Text: AlQuran.cloud",
+               font=foot, fill=FOOT, anchor="mm")
+        im.save(os.path.join(HERE, "f%d.png" % i))
+
+        s, e = spec["cuts"][i]
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "%.3f" % s, "-to", "%.3f" % e,
+                        "-i", audio, "-af", "apad=pad_dur=%s" % PAD, "-ar", "48000", "-ac", "2",
+                        os.path.join(HERE, "p%d.wav" % i)], check=True)
+        dur = float(subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+             os.path.join(HERE, "p%d.wav" % i)]).strip())
+        clips.append((i, dur))
+
+    total = sum(d for _, d in clips)
+    print("total %.2fs over %d verses" % (total, len(clips)))
+    with open(os.path.join(HERE, "list.txt"), "w") as fh:
+        fh.write("".join("file 'p%d.wav'\n" % i for i, _ in clips))
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-i",
+                    os.path.join(HERE, "list.txt"), "-c", "copy",
+                    os.path.join(HERE, "all.wav")], check=True)
+
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", "30",
+           "-i", os.path.join(HERE, "sky.png"), "-i", os.path.join(HERE, "all.wav")]
+    for i, _ in clips:
+        cmd += ["-i", os.path.join(HERE, "f%d.png" % i)]
+    fc = "[0:v]crop=1080:1920:x='(iw-1080)*t/%.3f':y=0,fps=30[b0];" % total
+    t, prev = 0.0, "b0"
+    for k, (i, d) in enumerate(clips):
+        fc += "[%s][%d:v]overlay=0:0:enable='between(t,%.3f,%.3f)'[b%d];" % (prev, k + 2, t, t + d, k + 1)
+        prev, t = "b%d" % (k + 1), t + d
+    fc += "[%s]format=yuv420p[v]" % prev
+    cmd += ["-filter_complex", fc, "-map", "[v]", "-map", "1:a", "-t", "%.3f" % total,
+            "-shortest", "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac",
+            os.path.join(HERE, "reel_day%d.mp4" % day)]
+    subprocess.run(cmd, check=True)
+
+    title = "Surah %s %d-%d | Quran Recitation" % (
+        ar["englishName"], ayahs[0]["numberInSurah"], ayahs[-1]["numberInSurah"])
+    desc = "\n".join([
+        title, "",
+        "Recitation by %s (Hafs an Asim), released under CC0 (public domain dedication)." % RECITER,
+        "Audio: %s" % spec["page"],
+        "Arabic text and English translation (Saheeh International): AlQuran.cloud",
+        "", "#Quran #Recitation #Shorts",
+    ])
+    json.dump({"title": title, "description": desc,
+               "tags": ["quran", "recitation", "shorts", ar["englishName"]],
+               "licence": spec["licence"], "licence_checked": spec["checked"],
+               "audio_page": spec["page"], "audio_sha256": spec["sha256"]},
+              open(os.path.join(HERE, "meta_day%d.json" % day), "w"), indent=1)
+    print("wrote reel_day%d.mp4" % day)
+
+
+if __name__ == "__main__":
+    render(int(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 7)
