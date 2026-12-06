@@ -1,6 +1,6 @@
 name: daily-quran-reel
 on:
-  schedule: [{cron: "5 3 * * *"}, {cron: "5 10 * * *"}, {cron: "5 17 * * *"}]
+  schedule: [{cron: "10 8 * * *"}, {cron: "5 10 * * *"}, {cron: "5 17 * * *"}]
   workflow_dispatch:
     inputs:
       count:
@@ -33,7 +33,7 @@ jobs:
           # posts the slot it was scheduled for instead of repeating the next one.
           SLOT=""
           case "${{ github.event.schedule }}" in
-            "5 3 * * *") SLOT=0 ;;
+            "10 8 * * *") SLOT=0 ;;
             "5 10 * * *") SLOT=1 ;;
             "5 17 * * *") SLOT=2 ;;
           esac
