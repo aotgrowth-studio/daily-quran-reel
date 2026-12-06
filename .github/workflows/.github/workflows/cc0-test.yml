@@ -1,0 +1,31 @@
+name: cc0-test
+on:
+  workflow_dispatch:
+    inputs:
+      chapter:
+        default: "114"
+      day:
+        default: "7"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core libraqm0 && pip install pillow
+      - name: Render CC0 reel
+        working-directory: cc0
+        run: python3 cc0_reel.py "${{ github.event.inputs.chapter }}" "${{ github.event.inputs.day }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-reel
+          path: |
+            cc0/reel_day*.mp4
+            cc0/meta_day*.json
+      - name: Upload PRIVATE
+        working-directory: cc0
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python3 upload_cc0.py private
