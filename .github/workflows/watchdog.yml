@@ -1,9 +1,9 @@
 name: watchdog
 
-# Watches the posting schedule and shouts if it stops. Three scheduled runs a day
-# means the gap between successful runs is never more than about 10 hours, so a
-# 20 hour gap means something is broken (expired credentials, quota, disabled
-# schedule). Opening an issue and failing the job both raise a signal.
+# Watches the posting schedule and shouts if it stops. A reel can now go out either from the
+# scheduled run or from the manual publish workflow, so the health signal is a successful
+# post of either kind within 20 hours, plus "the newest scheduled run failed and nothing has
+# posted since". Opening an issue and failing the job both raise a signal.
 
 on:
   schedule: [{cron: "35 6 * * *"}]
@@ -21,22 +21,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          latest=$(gh api "repos/${{ github.repository }}/actions/workflows/daily-reel.yml/runs?per_page=30" --jq '[.workflow_runs[] | select(.event=="schedule")][0] | "\(.created_at) \(.conclusion)"')
-          echo "latest scheduled run: $latest"
-          if [ -z "$latest" ]; then
-            echo "no scheduled runs yet, nothing to judge"
-            exit 0
-          fi
-          created=$(echo "$latest" | cut -d' ' -f1)
-          conclusion=$(echo "$latest" | cut -d' ' -f2)
-          age_h=$(( ( $(date -u +%s) - $(date -u -d "$created" +%s) ) / 3600 ))
-          echo "age: ${age_h}h conclusion: ${conclusion}"
+          sched=$(gh api "repos/${{ github.repository }}/actions/workflows/daily-reel.yml/runs?per_page=30" --jq '[.workflow_runs[] | select(.event=="schedule")][0] | "\(.created_at)|\(.conclusion)"')
+          succ=$(gh api "repos/${{ github.repository }}/actions/runs?per_page=60" --jq '[.workflow_runs[] | select(.conclusion=="success" and (.name=="daily-quran-reel" or .name=="Publish saved reel"))][0] | .created_at')
+          echo "latest scheduled run: ${sched:-none}"
+          echo "latest successful post run: ${succ:-none}"
           bad=0
-          if [ "$conclusion" != "success" ]; then bad=1; fi
-          if [ "$age_h" -gt 20 ]; then bad=1; fi
+          why=""
+          if [ -z "$succ" ] || [ "$succ" = "null" ]; then
+            bad=1
+            why="no successful daily-reel or publish run on record"
+          else
+            age_h=$(( ( $(date -u +%s) - $(date -u -d "$succ" +%s) ) / 3600 ))
+            echo "hours since the last successful post: ${age_h}"
+            if [ "$age_h" -gt 20 ]; then
+              bad=1
+              why="nothing has posted for ${age_h}h"
+            fi
+            if [ -n "$sched" ]; then
+              created=${sched%|*}
+              conclusion=${sched#*|}
+              if [ "$conclusion" != "success" ] && [ "$(date -u -d "$created" +%s)" -ge "$(date -u -d "$succ" +%s)" ]; then
+                bad=1
+                why="the latest scheduled run ${created} was ${conclusion} and nothing has posted since"
+              fi
+            fi
+          fi
           if [ "$bad" = "1" ]; then
-            body="The posting schedule is not healthy. Latest scheduled run: ${created} (${conclusion}), ${age_h}h ago. Actions: https://github.com/${{ github.repository }}/actions/workflows/daily-reel.yml Common causes: the YouTube refresh token stopped working, the API quota ran out, or GitHub disabled the schedule."
-            gh issue create --repo "${{ github.repository }}" --title "Quran bot needs attention: last scheduled run ${conclusion}, ${age_h}h old" --body "$body"
+            gh issue create --repo "${{ github.repository }}" --title "Quran bot needs attention: ${why}" --body "The posting schedule is not healthy: ${why}. Actions: https://github.com/${{ github.repository }}/actions Common causes: the YouTube refresh token stopped working, the API quota ran out, or GitHub disabled the schedule."
             exit 1
           fi
           echo "schedule healthy"
