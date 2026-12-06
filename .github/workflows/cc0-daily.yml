@@ -1,0 +1,54 @@
+name: cc0-daily
+# Daily Quran reels from CC0 recitations only (Aaqib Azeez, Wikimedia Commons).
+# Same three slots as before: 05:05, 12:05, 19:05 Cairo. Rotates through the verified surahs.
+on:
+  schedule: [{cron: "10 8 * * *"}, {cron: "5 10 * * *"}, {cron: "5 17 * * *"}]
+  workflow_dispatch:
+    inputs:
+      chapter:
+        description: "Chapter to render (empty = next in rotation)"
+        default: ""
+      privacy:
+        description: "private | unlisted | public"
+        default: "public"
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core libraqm0 && pip install pillow
+      - name: Render
+        env:
+          CH_IN: ${{ github.event.inputs.chapter }}
+        run: |
+          SLOT=""
+          case "${{ github.event.schedule }}" in
+            "10 8 * * *") SLOT=0 ;;
+            "5 10 * * *") SLOT=1 ;;
+            "5 17 * * *") SLOT=2 ;;
+          esac
+          DAY=$(REEL_SLOT="$SLOT" python3 next_surah.py)
+          ROT=(106 108 112 113 114)
+          CH="${CH_IN:-${ROT[$((DAY % 5))]}}"
+          echo "day $DAY chapter $CH"
+          cd cc0/cc0 && python3 cc0_reel.py "$CH" "$DAY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-reel
+          path: |
+            cc0/cc0/reel_day*.mp4
+            cc0/cc0/meta_day*.json
+      - name: Upload
+        working-directory: cc0/cc0
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          PRIV_IN: ${{ github.event.inputs.privacy }}
+        run: |
+          MODE=$(tr -d '[:space:]' < ../../upload_mode.txt)
+          if [ "$EVENT" = "workflow_dispatch" ] && [ -n "$PRIV_IN" ]; then MODE="$PRIV_IN"; fi
+          echo "upload mode: $MODE"
+          if [ "$MODE" != "off" ]; then python3 upload_cc0.py "$MODE"; fi
