@@ -1,8 +1,8 @@
 name: cc0-daily
 # Daily Quran reels from CC0 recitations only (Aaqib Azeez, Wikimedia Commons).
-# Same three slots as before: 05:05, 12:05, 19:05 Cairo. Rotates through the verified surahs.
+# One slot a day: 10:10 Cairo. Rotates through the verified surahs.
 on:
-  schedule: [{cron: "10 8 * * *"}, {cron: "5 10 * * *"}, {cron: "5 17 * * *"}]
+  schedule: [{cron: "10 8 * * *"}]
   workflow_dispatch:
     inputs:
       chapter:
@@ -25,8 +25,6 @@ jobs:
           SLOT=""
           case "${{ github.event.schedule }}" in
             "10 8 * * *") SLOT=0 ;;
-            "5 10 * * *") SLOT=1 ;;
-            "5 17 * * *") SLOT=2 ;;
           esac
           DAY=$(REEL_SLOT="$SLOT" python3 next_surah.py)
           ROT=(106 108 112 113 114)
