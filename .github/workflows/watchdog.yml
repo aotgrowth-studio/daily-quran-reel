@@ -1,9 +1,9 @@
 name: watchdog
 
-# Watches the posting schedule and shouts if it stops. A reel can now go out either from the
-# scheduled run or from the manual publish workflow, so the health signal is a successful
-# post of either kind within 20 hours, plus "the newest scheduled run failed and nothing has
-# posted since". Opening an issue and failing the job both raise a signal.
+# Watches the posting schedule and shouts if it stops. A reel can go out either from the
+# scheduled cc0-daily run or from a manual dispatch of the same workflow, so the health signal
+# is a successful cc0-daily post within 26 hours, plus "the newest scheduled run failed and
+# nothing has posted since". Opening an issue and failing the job both raise a signal.
 
 on:
   schedule: [{cron: "35 6 * * *"}]
@@ -17,30 +17,32 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Check the last scheduled daily-reel run
+      - name: Check the latest cc0-daily runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sched=$(gh api "repos/${{ github.repository }}/actions/workflows/daily-reel.yml/runs?per_page=30" --jq '[.workflow_runs[] | select(.event=="schedule")][0] | "\(.created_at)|\(.conclusion)"')
-          succ=$(gh api "repos/${{ github.repository }}/actions/runs?per_page=60" --jq '[.workflow_runs[] | select(.conclusion=="success" and (.name=="daily-quran-reel" or .name=="Publish saved reel"))][0] | .created_at')
-          echo "latest scheduled run: ${sched:-none}"
-          echo "latest successful post run: ${succ:-none}"
+          sched=$(gh api "repos/${{ github.repository }}/actions/workflows/cc0-daily.yml/runs?per_page=30" --jq '[.workflow_runs[] | select(.event=="schedule")][0] // empty | "\(.created_at)|\(.conclusion)"')
+          succ=$(gh api "repos/${{ github.repository }}/actions/runs?per_page=60" --jq '[.workflow_runs[] | select(.conclusion=="success" and .name=="cc0-daily")][0] | .created_at')
+          echo "latest scheduled cc0-daily run: ${sched:-none}"
+          echo "latest successful cc0-daily post run: ${succ:-none}"
           bad=0
           why=""
           if [ -z "$succ" ] || [ "$succ" = "null" ]; then
             bad=1
-            why="no successful daily-reel or publish run on record"
+            why="no successful cc0-daily run on record"
           else
             age_h=$(( ( $(date -u +%s) - $(date -u -d "$succ" +%s) ) / 3600 ))
             echo "hours since the last successful post: ${age_h}"
-            if [ "$age_h" -gt 20 ]; then
+            if [ "$age_h" -gt 26 ]; then
               bad=1
               why="nothing has posted for ${age_h}h"
             fi
             if [ -n "$sched" ]; then
               created=${sched%|*}
               conclusion=${sched#*|}
-              if [ "$conclusion" != "success" ] && [ "$(date -u -d "$created" +%s)" -ge "$(date -u -d "$succ" +%s)" ]; then
+              created_epoch=$(date -u -d "$created" +%s || echo 0)
+              succ_epoch=$(date -u -d "$succ" +%s || echo 0)
+              if [ "$conclusion" != "success" ] && [ "$created_epoch" -ge "$succ_epoch" ]; then
                 bad=1
                 why="the latest scheduled run ${created} was ${conclusion} and nothing has posted since"
               fi
