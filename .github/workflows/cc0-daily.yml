@@ -11,6 +11,12 @@ on:
       privacy:
         description: "private | unlisted | public"
         default: "public"
+      guard_date:
+        description: "Guard date to check, YYYY-MM-DD (empty = today in Cairo). Use an earlier date to test the guard without uploading."
+        default: ""
+concurrency:
+  group: cc0-daily
+  cancel-in-progress: false
 jobs:
   reel:
     runs-on: ubuntu-latest
@@ -45,6 +51,7 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           EVENT: ${{ github.event_name }}
           PRIV_IN: ${{ github.event.inputs.privacy }}
+          GUARD_DATE: ${{ github.event.inputs.guard_date }}
         run: |
           MODE=$(tr -d '[:space:]' < ../../upload_mode.txt)
           if [ "$EVENT" = "workflow_dispatch" ] && [ -n "$PRIV_IN" ]; then MODE="$PRIV_IN"; fi
