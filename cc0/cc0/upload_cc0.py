@@ -1,7 +1,7 @@
 """Upload cc0/reel_day*.mp4 with the CC0 description from meta_day*.json. Secrets from env, never printed.
 Usage: python3 upload_cc0.py PRIVACY   (private | unlisted | public)
 
-Per-day guard: before uploading, read the channel's own uploads and refuse if a video is
+Per-day guard: before uploading, read the channel's public feed and refuse if a reel is
 already published on the target Cairo day (GUARD_DATE=YYYY-MM-DD overrides, default today).
 The cron and a manual dispatch both run this script, so the guard covers every trigger and
 a day can never produce two public reels."""
@@ -20,26 +20,25 @@ def post(url, data, headers=None):
 body = urllib.parse.urlencode({"client_id": os.environ["YT_CLIENT_ID"], "client_secret": os.environ["YT_CLIENT_SECRET"],
     "refresh_token": os.environ["YT_REFRESH_TOKEN"], "grant_type": "refresh_token"}).encode()
 tok = json.load(post("https://oauth2.googleapis.com/token", body))["access_token"]
-CAIRO = datetime.timezone(datetime.timedelta(hours=2))
+from zoneinfo import ZoneInfo
+CAIRO = ZoneInfo("Africa/Cairo")
+CHANNEL = "UCXrtGFRfcGOLNnx3UyV6YSA"
 def cairo_day(iso):
-    utc = datetime.datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
-    return utc.astimezone(CAIRO).date()
+    dt = datetime.datetime.fromisoformat(iso.strip().replace("Z", "+00:00"))
+    return dt.astimezone(CAIRO).date()
 want_in = os.environ.get("GUARD_DATE", "").strip()
 want = datetime.date.fromisoformat(want_in) if want_in else datetime.datetime.now(CAIRO).date()
-def get_json(url):
-    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + tok})
-    return json.load(urllib.request.urlopen(req, timeout=60))
 try:
-    chan = get_json("https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true")
-    uploads = chan["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
-    items = get_json("https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=20&playlistId=" + uploads)["items"]
+    feed = urllib.request.urlopen("https://www.youtube.com/feeds/videos.xml?channel_id=" + CHANNEL, timeout=60).read().decode("utf8", "replace")
 except Exception as e:
-    print("guard: could not read the channel (%s) - refusing to upload" % e)
+    print("guard: could not read the channel feed (%s) - refusing to upload" % e)
     sys.exit(2)
-for it in items:
-    ts = it["contentDetails"].get("videoPublishedAt")
-    if ts and cairo_day(ts) == want:
-        print("guard: %s already has a reel (%s, %s) - nothing uploaded" % (want, ts, it["contentDetails"]["videoId"]))
+for m in re.finditer(r"<entry>(.*?)</entry>", feed, re.S):
+    e = m.group(1)
+    ts = re.search(r"<published>([^<]+)</published>", e)
+    vid = re.search(r"<yt:videoId>([^<]+)</yt:videoId>", e)
+    if ts and cairo_day(ts.group(1)) == want:
+        print("guard: %s already has a reel (%s, %s) - nothing uploaded" % (want, ts.group(1).strip(), vid.group(1) if vid else "?"))
         sys.exit(0)
 print("guard: %s has no reel yet - continuing" % want)
 here = os.path.dirname(os.path.abspath(__file__))
