@@ -1,9 +1,14 @@
-import datetime, json, os
+import datetime, json, os, sys
+
+# The rotation and its length live together, in one place. A chapter is added here only after
+# its verse boundaries are verified in cc0/cc0/cc0_reel.py, and the modulo follows the list,
+# so the workflow can never disagree with the pool it is choosing from.
+ROT = [106, 108, 112, 113, 114]
 
 # Day number of the reel. REEL_DAY overrides it (used for batch runs); otherwise one new reel per day.
 d = os.environ.get("REEL_DAY")
 if d:
-    print(int(d))
+    day = int(d)
 else:
     # The slot must come from the schedule entry that fired the run, not from the clock,
     # so a run GitHub delays by hours still posts the slot it was scheduled for instead of
@@ -27,4 +32,6 @@ else:
     if slot is None:
         now = datetime.datetime.utcnow()
         slot = 0 if now.hour < 9 else (1 if now.hour < 15 else 2)
-    print((datetime.datetime.utcnow().date() - datetime.date(2026, 12, 4)).days * 3 + slot)
+    day = (datetime.datetime.utcnow().date() - datetime.date(2026, 12, 4)).days * 3 + slot
+
+print(ROT[day % len(ROT)] if "--chapter" in sys.argv else day)
