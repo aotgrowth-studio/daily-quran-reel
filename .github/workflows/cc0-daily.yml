@@ -33,8 +33,7 @@ jobs:
             "10 8 * * *") SLOT=0 ;;
           esac
           DAY=$(REEL_SLOT="$SLOT" python3 next_surah.py)
-          ROT=(106 108 112 113 114)
-          CH="${CH_IN:-${ROT[$((DAY % 5))]}}"
+          CH="${CH_IN:-$(REEL_SLOT="$SLOT" python3 next_surah.py --chapter)}"
           echo "day $DAY chapter $CH"
           cd cc0/cc0 && python3 cc0_reel.py "$CH" "$DAY"
       - uses: actions/upload-artifact@v4
