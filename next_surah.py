@@ -3,7 +3,7 @@ import datetime, json, os, sys
 # The rotation and its length live together, in one place. A chapter is added here only after
 # its verse boundaries are verified in cc0/cc0/cc0_reel.py, and the modulo follows the list,
 # so the workflow can never disagree with the pool it is choosing from.
-ROT = [106, 108, 112, 113, 114]
+ROT = [67, 106, 108, 112, 113, 114]
 
 # Day number of the reel. REEL_DAY overrides it (used for batch runs); otherwise one new reel per day.
 d = os.environ.get("REEL_DAY")
