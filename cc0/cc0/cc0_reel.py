@@ -5,6 +5,10 @@ its verse boundaries have been checked against the verse text, so nothing is eve
 cut mid-verse. Licence details and the per-file record: cc0/LICENSE-RECORD.md.
 Only CC0 files are used; CC BY-SA files are excluded.
 
+A chapter whose file is longer than one reel can use carries a verse range instead of being
+renderable whole: cuts still list every verse of the chapter, and range says which contiguous
+verses to render. The range is part of the licence-checked spec, so a run cannot pick another.
+
 Usage: python3 cc0_reel.py CHAPTER [DAY]
 """
 import json, os, subprocess, sys, urllib.request
@@ -21,6 +25,24 @@ DJF = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 # verse boundaries in the source mp3, seconds, from silencedetect on the pause runs.
 # Verse 1 starts at the basmala, which the reciter performs before the verse.
 CC0 = {
+    67: dict(
+        name="Al-Mulk",
+        audio="https://upload.wikimedia.org/wikipedia/commons/6/6e/Chapter_67%2C_Al-Mulk_%28Murattal%29_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        page="https://commons.wikimedia.org/wiki/File:Chapter_67,_Al-Mulk_(Murattal)_-_Recitation_of_the_Holy_Qur%27an.mp3",
+        licence="CC0",
+        checked="2026-12-21",
+        sha256="4db3f277ecf0c78f99ce215cdfafa20ce5341a47a5515c98a11ea9a6f2493b5b",
+        note="30 verses, 500.51s, too long for one reel, so only a verse range renders. Verse boundaries from silencedetect on the pause runs plus a fit to Mishary Alafasy verse timings (r=0.953, every verse within 0.79-1.13 of its reference length); verse 1 starts at the basmala. Contiguous ranges inside 45-58s: 1-3 51.9s, 11-14 46.8s, 12-15 53.8s, 21-23 53.8s, 28-30 52.3s.",
+        cuts=[
+              (0.00, 15.40), (16.74, 30.43), (31.52, 51.90), (52.97, 64.76), (67.31, 88.81),
+              (90.11, 101.16), (102.10, 112.46), (115.08, 134.48), (136.30, 160.35), (163.19, 176.16),
+              (179.05, 187.55), (189.23, 203.85), (206.29, 218.30), (219.19, 225.89), (227.29, 243.04),
+              (244.36, 258.44), (259.87, 277.30), (278.19, 287.60), (290.20, 315.09), (316.59, 336.29),
+              (337.13, 351.79), (352.29, 371.21), (373.80, 390.97), (391.78, 399.48), (400.21, 409.28),
+              (410.07, 423.12), (425.88, 444.40), (445.70, 461.65), (462.64, 478.35), (479.65, 497.98),
+              ],
+        range=(1, 3),
+    ),
     114: dict(
         name="Al-Nas",
         audio="https://upload.wikimedia.org/wikipedia/commons/a/a4/Chapter_114%2C_Al-Nas_%28Murattal%29_-_Recitation_of_the_Holy_Qur%27an.mp3",
@@ -132,14 +154,17 @@ SKIES = [("day", skies.day, "light"), ("night", skies.night, "dark"),
 
 
 def title_scrim(im, tone):
-    """Soft band behind the title so the panning sky can never wash out the name."""
-    band = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    """Soft band behind the title so the panning sky can never wash out the name.
+
+    The sky is twice the frame width and pans across it, so the band has to span the whole
+    sky: drawn at frame width it leaves a hard edge that slides through the title."""
+    band = Image.new("RGBA", (im.width, H), (0, 0, 0, 0))
     bd = ImageDraw.Draw(band)
     col = (0, 0, 0) if tone == "dark" else (255, 255, 255)
     peak = 120 if tone == "dark" else 155
     for i in range(300):
         a = int(peak * (1 - i / 300.0) ** 1.5)
-        bd.line((0, 60 + i, W, 60 + i), fill=col + (a,))
+        bd.line((0, 60 + i, im.width, 60 + i), fill=col + (a,))
     im.alpha_composite(band.filter(ImageFilter.GaussianBlur(6)))
 
 
@@ -155,6 +180,14 @@ def render(ch, day):
     ayahs = ar["ayahs"]
     if len(ayahs) != len(spec["cuts"]):
         sys.exit("chapter %d: %d verses but %d cuts" % (ch, len(ayahs), len(spec["cuts"])))
+    # A range renders only those verses. The cuts table still covers the whole chapter, so the
+    # no-mid-verse check above stays against the chapter and the slice can only take whole verses.
+    lo, hi = spec.get("range", (1, len(ayahs)))
+    if not 1 <= lo <= hi <= len(ayahs):
+        sys.exit("chapter %d: verse range %d-%d is outside the chapter" % (ch, lo, hi))
+    ayahs = ayahs[lo - 1:hi]
+    en_ayahs = en["ayahs"][lo - 1:hi]
+    cuts = spec["cuts"][lo - 1:hi]
 
     audio = os.path.join(HERE, "cc0_audio_%d.mp3" % ch)
     if not (os.path.exists(audio) and os.path.getsize(audio) > 50000):
@@ -175,7 +208,7 @@ def render(ch, day):
 
     clips = []
     for i, a in enumerate(ayahs):
-        tr = en["ayahs"][i]["text"].strip()
+        tr = en_ayahs[i]["text"].strip()
         if tr.endswith('"') and tr.count('"') % 2 == 1:
             tr = tr[:-1].rstrip()
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -214,7 +247,7 @@ def render(ch, day):
                font=foot, fill=FOOT, anchor="mm")
         im.save(os.path.join(HERE, "f%d.png" % i))
 
-        s, e = spec["cuts"][i]
+        s, e = cuts[i]
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "%.3f" % s, "-to", "%.3f" % e,
                         "-i", audio, "-af", "apad=pad_dur=%s" % PAD, "-ar", "48000", "-ac", "2",
                         os.path.join(HERE, "p%d.wav" % i)], check=True)
@@ -231,7 +264,7 @@ def render(ch, day):
     total = sum(d for _, d in clips)
     if total < 45.6:
         extra = 45.6 - total
-        hold = len(spec["cuts"])
+        hold = len(cuts)
         import shutil
         shutil.copy(os.path.join(HERE, "f%d.png" % (hold - 1)), os.path.join(HERE, "f%d.png" % hold))
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
