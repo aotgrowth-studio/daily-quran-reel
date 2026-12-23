@@ -34,4 +34,9 @@ else:
         slot = 0 if now.hour < 9 else (1 if now.hour < 15 else 2)
     day = (datetime.datetime.utcnow().date() - datetime.date(2026, 12, 4)).days * 3 + slot
 
-print(ROT[day % len(ROT)] if "--chapter" in sys.argv else day)
+# The day number advances by three per calendar day, one per slot, so taking it modulo the pool
+# only walks the whole list while the pool length and three share no factor. A pool of six would
+# alternate between two chapters forever, and a pool of three would never move. Divide the slots
+# out first: one chapter per published day, the slot only offsets where the day lands.
+idx = (day // 3 + day % 3) % len(ROT)
+print(ROT[idx] if "--chapter" in sys.argv else day)
