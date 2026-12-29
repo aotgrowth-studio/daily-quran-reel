@@ -30,8 +30,10 @@ else:
         if env_slot:
             slot = int(env_slot)
     if slot is None:
+        # No schedule in the payload means a manual dispatch, and a dispatch means today's slot:
+        # guessing from the wall clock made a midday dispatch render a different day than the cron.
         now = datetime.datetime.utcnow()
-        slot = 0 if now.hour < 9 else (1 if now.hour < 15 else 2)
+        slot = 0 if (os.environ.get("GITHUB_ACTIONS") or now.hour < 9) else (1 if now.hour < 15 else 2)
     day = (datetime.datetime.utcnow().date() - datetime.date(2026, 12, 4)).days * 3 + slot
 
 # The day number advances by three per calendar day, one per slot, so taking it modulo the pool
