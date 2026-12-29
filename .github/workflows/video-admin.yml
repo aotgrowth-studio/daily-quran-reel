@@ -39,7 +39,11 @@ jobs:
           check = urllib.request.Request(
               "https://www.googleapis.com/youtube/v3/videos?part=snippet,status&id=" + vid,
               headers=auth)
-          got = json.load(urllib.request.urlopen(check, timeout=60)).get("items", [])
+          try:
+              got = json.load(urllib.request.urlopen(check, timeout=60)).get("items", [])
+          except urllib.error.HTTPError as e:
+              print("list failed", e.code, e.read()[:500].decode("utf8", "replace"))
+              raise
           print("before:", [(i["id"], i["snippet"]["title"], i["status"]["privacyStatus"]) for i in got])
           if not got:
               raise SystemExit("no such video")
