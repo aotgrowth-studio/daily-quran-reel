@@ -1,0 +1,57 @@
+name: video-admin
+# One-off admin action on the channel. Only used when a video has to be removed by hand;
+# kept in the repo while it is needed and deleted afterwards.
+on:
+  workflow_dispatch:
+    inputs:
+      video_id:
+        description: "Video id to delete"
+        required: true
+      confirm:
+        description: "Type DELETE to confirm"
+        required: true
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Delete the video
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          VIDEO_ID: ${{ github.event.inputs.video_id }}
+          CONFIRM: ${{ github.event.inputs.confirm }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request, urllib.error
+          if os.environ["CONFIRM"] != "DELETE":
+              raise SystemExit("not confirmed")
+          vid = os.environ["VIDEO_ID"]
+          body = urllib.parse.urlencode({
+              "client_id": os.environ["YT_CLIENT_ID"],
+              "client_secret": os.environ["YT_CLIENT_SECRET"],
+              "refresh_token": os.environ["YT_REFRESH_TOKEN"],
+              "grant_type": "refresh_token"}).encode()
+          req = urllib.request.Request("https://oauth2.googleapis.com/token", data=body, method="POST")
+          tok = json.load(urllib.request.urlopen(req, timeout=60))["access_token"]
+          auth = {"Authorization": "Bearer " + tok}
+          check = urllib.request.Request(
+              "https://www.googleapis.com/youtube/v3/videos?part=snippet,status&id=" + vid,
+              headers=auth)
+          got = json.load(urllib.request.urlopen(check, timeout=60)).get("items", [])
+          print("before:", [(i["id"], i["snippet"]["title"], i["status"]["privacyStatus"]) for i in got])
+          if not got:
+              raise SystemExit("no such video")
+          dele = urllib.request.Request(
+              "https://www.googleapis.com/youtube/v3/videos?id=" + vid, headers=auth, method="DELETE")
+          try:
+              r = urllib.request.urlopen(dele, timeout=60)
+              print("delete http", r.status)
+          except urllib.error.HTTPError as e:
+              print("delete failed", e.code, e.read()[:200].decode("utf8", "replace"))
+              raise
+          after = json.load(urllib.request.urlopen(check, timeout=60)).get("items", [])
+          print("after:", [(i["id"], i["status"]["privacyStatus"]) for i in after])
+          print("gone" if not after else "STILL THERE")
+          PY
