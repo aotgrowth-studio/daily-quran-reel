@@ -14,6 +14,8 @@ on:
       guard_date:
         description: "Guard date to check, YYYY-MM-DD (empty = today in Cairo). Use an earlier date to test the guard without uploading."
         default: ""
+permissions:
+  contents: write
 concurrency:
   group: cc0-daily
   cancel-in-progress: false
@@ -56,3 +58,19 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ] && [ -n "$PRIV_IN" ]; then MODE="$PRIV_IN"; fi
           echo "upload mode: $MODE"
           if [ "$MODE" != "off" ]; then python3 upload_cc0.py "$MODE"; fi
+      - name: Record the day
+        working-directory: cc0/cc0
+        run: |
+          if ! git ls-files --error-unmatch published.txt >/dev/null 2>&1 && [ ! -f published.txt ]; then
+            echo "no record written this run"
+            exit 0
+          fi
+          if git ls-files --error-unmatch published.txt >/dev/null 2>&1 && git diff --quiet -- published.txt; then
+            echo "record unchanged"
+            exit 0
+          fi
+          git config user.name "cc0-daily"
+          git config user.email "actions@users.noreply.github.com"
+          git add published.txt
+          git commit -m "record published day $(TZ=Africa/Cairo date +%F)"
+          git push
