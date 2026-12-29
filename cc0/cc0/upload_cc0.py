@@ -28,6 +28,21 @@ def cairo_day(iso):
     return dt.astimezone(CAIRO).date()
 want_in = os.environ.get("GUARD_DATE", "").strip()
 want = datetime.date.fromisoformat(want_in) if want_in else datetime.datetime.now(CAIRO).date()
+here = os.path.dirname(os.path.abspath(__file__))
+STATE = os.path.join(here, "published.txt")
+# The feed guard below reads the public RSS feed, which lags a new upload by minutes, so two runs
+# close together can both think the day is empty. This file is this pipeline's own record: the run
+# that uploads writes the day here and commits it, so a later run sees that day even before YouTube
+# shows the video anywhere.
+record = {}
+if os.path.exists(STATE):
+    for line in open(STATE):
+        bits = line.split()
+        if len(bits) >= 2:
+            record[bits[0]] = bits[1]
+if str(want) in record:
+    print("guard: %s is already recorded in published.txt (%s) - nothing uploaded" % (want, record[str(want)]))
+    sys.exit(0)
 try:
     feed = urllib.request.urlopen("https://www.youtube.com/feeds/videos.xml?channel_id=" + CHANNEL, timeout=60).read().decode("utf8", "replace")
 except Exception as e:
@@ -41,7 +56,6 @@ for m in re.finditer(r"<entry>(.*?)</entry>", feed, re.S):
         print("guard: %s already has a reel (%s, %s) - nothing uploaded" % (want, ts.group(1).strip(), vid.group(1) if vid else "?"))
         sys.exit(0)
 print("guard: %s has no reel yet - continuing" % want)
-here = os.path.dirname(os.path.abspath(__file__))
 for f in sorted(glob.glob(os.path.join(here, "reel_day*.mp4"))):
     day = re.search(r"reel_day(-?\d+)", f).group(1)
     meta = json.load(open(os.path.join(here, "meta_day%s.json" % day)))
@@ -55,3 +69,6 @@ for f in sorted(glob.glob(os.path.join(here, "reel_day*.mp4"))):
     req = urllib.request.Request(init.headers["Location"], data=data, headers={"Content-Type": "video/mp4"}, method="PUT")
     res = json.load(urllib.request.urlopen(req, timeout=600))
     print("uploaded day %s -> https://www.youtube.com/watch?v=%s status=%s" % (day, res["id"], res["status"]["privacyStatus"]))
+    with open(STATE, "a") as fh:
+        fh.write("%s %s\n" % (want, res["id"]))
+    print("recorded %s %s in published.txt" % (want, res["id"]))
