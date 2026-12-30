@@ -1,8 +1,10 @@
 name: cc0-daily
 # Daily Quran reels from CC0 recitations only (Aaqib Azeez, Wikimedia Commons).
-# One slot a day: 10:10 Cairo. Rotates through the verified surahs.
+# One slot a day: 10:10 Cairo. A second fire at 11:40 Cairo is a backstop for the days GitHub
+# drops or delays the 10:10 one; the published.txt guard makes the later fire a no-op when the
+# first already published, so the backstop can never post a second reel.
 on:
-  schedule: [{cron: "10 8 * * *"}]
+  schedule: [{cron: "10 8 * * *"}, {cron: "40 9 * * *"}]
   workflow_dispatch:
     inputs:
       chapter:
@@ -33,6 +35,7 @@ jobs:
           SLOT=""
           case "${{ github.event.schedule }}" in
             "10 8 * * *") SLOT=0 ;;
+            "40 9 * * *") SLOT=0 ;;
           esac
           DAY=$(REEL_SLOT="$SLOT" python3 next_surah.py)
           CH="${CH_IN:-$(REEL_SLOT="$SLOT" python3 next_surah.py --chapter)}"
